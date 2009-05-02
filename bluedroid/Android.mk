@@ -1,3 +1,5 @@
+ifeq ($(BOARD_HAVE_BLUETOOTH),true)
+
 #
 # libbluedroid
 #
@@ -10,8 +12,13 @@ LOCAL_SRC_FILES := \
 	bluetooth.c
 
 LOCAL_C_INCLUDES := \
-	$(LOCAL_PATH)/include \
+	$(call include-path-for, bluez-libs) \
+        $(LOCAL_PATH)/include \
 	system/bluetooth/bluez-clean-headers
+
+ifeq ($(strip $(BOARD_USES_QCOM_HARDWARE)),true)
+LOCAL_CFLAGS := -DQC_BT
+endif
 
 LOCAL_SHARED_LIBRARIES := \
 	libcutils
@@ -38,3 +45,5 @@ LOCAL_MODULE_TAGS := eng
 LOCAL_MODULE := bttest
 
 include $(BUILD_EXECUTABLE)
+
+endif
