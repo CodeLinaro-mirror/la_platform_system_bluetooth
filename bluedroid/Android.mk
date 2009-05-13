@@ -16,10 +16,6 @@ LOCAL_C_INCLUDES := \
         $(LOCAL_PATH)/include \
 	system/bluetooth/bluez-clean-headers
 
-ifneq (, $(filter qsd8250_surf qsd8250_ffa msm7201a_surf msm7201a_ffa, $(TARGET_PRODUCT)))
-LOCAL_CFLAGS := -DQC_BT
-endif
-
 LOCAL_SHARED_LIBRARIES := \
 	libcutils
 
