@@ -1,6 +1,5 @@
 /*
  * Copyright (C) 2008 The Android Open Source Project
- * Copyright (c) 2009, Code Aurora Forum. All rights reserved.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -40,39 +39,8 @@
 #define HCID_START_DELAY_SEC   3
 #define HCID_STOP_DELAY_USEC 500000
 
-#ifdef QC_BT
-#define HCI_QCOM_INIT_DELAY_SEC 2
-#endif
-
 #define MIN(x,y) (((x)<(y))?(x):(y))
 
-#ifdef	QC_BT
-#define BLUETOOTH_SLEEP_PATH "/proc/bluetooth/sleep/proto"
-
-static int enable_bluetooth_sleep (int on) {
-    int ret = -1;
-    int sz;
-    const char buffer = (on ? '1' : '0');
-    int fd = open(BLUETOOTH_SLEEP_PATH, O_WRONLY);
-
-    if (fd == -1) {
-        LOGE("Can't open %s for write: %s (%d)", BLUETOOTH_SLEEP_PATH,
-             strerror(errno), errno);
-        goto out;
-    }
-    sz = write(fd, &buffer, 1);
-    if (sz != 1) {
-        LOGE("Can't write to %s: %s (%d)", BLUETOOTH_SLEEP_PATH,
-             strerror(errno), errno);
-        goto out;
-    }
-    ret = 0;
-
-out:
-    if (fd >= 0) close(fd);
-    return ret;
-}
-#endif
 
 static int rfkill_id = -1;
 static char *rfkill_state_path = NULL;
@@ -192,7 +160,6 @@ int bt_enable() {
         goto out;
     }
 
-#ifndef QC_BT
     // Try for 10 seconds, this can only succeed once hciattach has sent the
     // firmware and then turned on hci device via HCIUARTSETPROTO ioctl
     for (attempt = 1000; attempt > 0;  attempt--) {
@@ -209,17 +176,6 @@ int bt_enable() {
         LOGE("%s: Timeout waiting for HCI device to come up", __FUNCTION__);
         goto out;
     }
-#endif
-
-#ifdef QC_BT
-    sleep (HCI_QCOM_INIT_DELAY_SEC);
-
-    LOGI("Enabling BT sleep");
-    if (enable_bluetooth_sleep (1) < 0) {
-	LOGE("Failed to enable_bt_sleep");
-	goto out;
-    }
-#endif
 
     LOGI("Starting hcid deamon");
     if (property_set("ctl.start", "hcid") < 0) {
@@ -228,15 +184,7 @@ int bt_enable() {
     }
     sleep(HCID_START_DELAY_SEC);
 
-#ifdef QC_BT
-    if (bt_is_enabled() == 1) {  /* checks everything */
-        ret = 0;
-    }
-    else { /* didn't work, undo everything */
-        LOGE("bt_enable: failed to see hci0 up, disabling");
-        (void) bt_disable();
-    }
-#endif
+    ret = 0;
 
 out:
     if (hci_sock >= 0) close(hci_sock);
@@ -255,14 +203,6 @@ int bt_disable() {
         goto out;
     }
     usleep(HCID_STOP_DELAY_USEC);
-
-#ifdef	QC_BT
-    LOGI("Disabling BT sleep");
-    if (enable_bluetooth_sleep (0) < 0) {
-        LOGE("Failed to disable_bt_sleep");
-        goto out;
-    }
-#endif
 
     hci_sock = create_hci_sock();
     if (hci_sock < 0) goto out;
