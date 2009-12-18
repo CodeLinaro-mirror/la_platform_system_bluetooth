@@ -274,9 +274,14 @@ out:
 int bt_is_enabled() {
     LOGV(__FUNCTION__);
 
+#ifdef USE_BM3_BLUETOOTH
+    char dbus_bt_status[PROPERTY_VALUE_MAX];
+    int dbus_bt_status_len = 0;
+#else
     int hci_sock = -1;
-    int ret = -1;
     struct hci_dev_info dev_info;
+#endif /* USE_BM3_BLUETOOTH */
+    int ret = -1;
 
 
     // Check power first
@@ -284,7 +289,12 @@ int bt_is_enabled() {
     if (ret == -1 || ret == 0) goto out;
 
     ret = -1;
-
+#ifdef USE_BM3_BLUETOOTH
+    dbus_bt_status_len = property_get("init.svc.dbus_bt", dbus_bt_status, "running");
+    if (dbus_bt_status_len > 0) {
+        ret = (0 == strcmp("stopped", dbus_bt_status))? 0: 1;
+    }
+#else
     // Power is on, now check if the HCI interface is up
     hci_sock = create_hci_sock();
     if (hci_sock < 0) goto out;
@@ -296,9 +306,12 @@ int bt_is_enabled() {
     }
 
     ret = hci_test_bit(HCI_UP, &dev_info.flags);
+#endif /* USE_BM3_BLUETOOTH */
 
 out:
+#ifndef USE_BM3_BLUETOOTH
     if (hci_sock >= 0) close(hci_sock);
+#endif /* USE_BM3_BLUETOOTH */
     return ret;
 }
 
