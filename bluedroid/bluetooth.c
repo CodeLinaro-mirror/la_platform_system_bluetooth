@@ -1,6 +1,5 @@
 /*
  * Copyright (C) 2008 The Android Open Source Project
- * Copyright (c) 2009, Code Aurora Forum. All rights reserved.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -41,6 +40,7 @@
 #define HCID_STOP_DELAY_USEC 500000
 
 #define MIN(x,y) (((x)<(y))?(x):(y))
+
 
 static int rfkill_id = -1;
 static char *rfkill_state_path = NULL;
@@ -149,42 +149,21 @@ static inline int create_hci_sock() {
 int bt_enable() {
     LOGV(__FUNCTION__);
 
-#ifdef USE_BM3_BLUETOOTH
-    char dbus_bt_status[PROPERTY_VALUE_MAX];
-    int dbus_bt_status_len = 0;
-#endif
     int ret = -1;
     int hci_sock = -1;
     int attempt;
 
     if (set_bluetooth_power(1) < 0) goto out;
-#ifdef USE_BM3_BLUETOOTH
-    LOGI("Starting dbus_bt (BM3)");
-    if (property_set("ctl.start", "dbus_bt") < 0) {
-        LOGE("Failed to start dbus_bt");
-        goto out;
-    }
-#else
+
     LOGI("Starting hciattach daemon");
     if (property_set("ctl.start", "hciattach") < 0) {
         LOGE("Failed to start hciattach");
         goto out;
     }
-#endif /* USE_BM3_BLUETOOTH */
 
-    // Try for 10 seconds, this can only succeed once.
-    //
-    // BlueZ: hciattach has sent the firmware and then turned on hci device
-    //        via HCIUARTSETPROTO ioctl
-    //
-    // BM3: init.svc.dbus_bt switches to "running" state
+    // Try for 10 seconds, this can only succeed once hciattach has sent the
+    // firmware and then turned on hci device via HCIUARTSETPROTO ioctl
     for (attempt = 1000; attempt > 0;  attempt--) {
-#ifdef USE_BM3_BLUETOOTH
-        dbus_bt_status_len = property_get("init.svc.dbus_bt", dbus_bt_status, "stopped");
-        if ( (dbus_bt_status_len > 0) && (0 == strcmp("running", dbus_bt_status)) ) {
-            break;
-        }
-#else
         hci_sock = create_hci_sock();
         if (hci_sock < 0) goto out;
 
@@ -192,21 +171,19 @@ int bt_enable() {
             break;
         }
         close(hci_sock);
-#endif /* USE_BM3_BLUETOOTH */
         usleep(10000);  // 10 ms retry delay
     }
     if (attempt == 0) {
         LOGE("%s: Timeout waiting for HCI device to come up", __FUNCTION__);
         goto out;
     }
-#ifndef USE_BM3_BLUETOOTH
+
     LOGI("Starting bluetoothd deamon");
     if (property_set("ctl.start", "bluetoothd") < 0) {
         LOGE("Failed to start bluetoothd");
         goto out;
     }
     sleep(HCID_START_DELAY_SEC);
-#endif /* USE_BM3_BLUETOOTH */
 
     ret = 0;
 
@@ -221,29 +198,6 @@ int bt_disable() {
     int ret = -1;
     int hci_sock = -1;
 
-#ifdef USE_BM3_BLUETOOTH
-    int attempt;
-    char dbus_bt_status[PROPERTY_VALUE_MAX];
-    int dbus_bt_status_len = 0;
-
-    LOGI("Stopping dbus_bt (BM3)");
-    if (property_set("ctl.stop", "dbus_bt") < 0) {
-        LOGE("Error stopping dbus_bt (BM3)");
-        goto out;
-    }
-
-    for (attempt = 1000; attempt > 0;  attempt--) {
-        dbus_bt_status_len = property_get("init.svc.dbus_bt", dbus_bt_status, "running");
-        if ( (dbus_bt_status_len > 0) && (0 == strcmp("stopped", dbus_bt_status)) ) {
-            break;
-        }
-        usleep(HCID_STOP_DELAY_USEC);  // 10 ms retry delay
-    }
-    if (attempt == 0) {
-        LOGE("%s: Timeout waiting for HCI device to stop", __FUNCTION__);
-        goto out;
-    }
-#else
     LOGI("Stopping bluetoothd deamon");
     if (property_set("ctl.stop", "bluetoothd") < 0) {
         LOGE("Error stopping bluetoothd");
@@ -260,7 +214,7 @@ int bt_disable() {
         LOGE("Error stopping hciattach");
         goto out;
     }
-#endif /* USE_BM3_BLUETOOTH */
+
     if (set_bluetooth_power(0) < 0) {
         goto out;
     }
@@ -274,14 +228,9 @@ out:
 int bt_is_enabled() {
     LOGV(__FUNCTION__);
 
-#ifdef USE_BM3_BLUETOOTH
-    char dbus_bt_status[PROPERTY_VALUE_MAX];
-    int dbus_bt_status_len = 0;
-#else
     int hci_sock = -1;
-    struct hci_dev_info dev_info;
-#endif /* USE_BM3_BLUETOOTH */
     int ret = -1;
+    struct hci_dev_info dev_info;
 
 
     // Check power first
@@ -289,12 +238,7 @@ int bt_is_enabled() {
     if (ret == -1 || ret == 0) goto out;
 
     ret = -1;
-#ifdef USE_BM3_BLUETOOTH
-    dbus_bt_status_len = property_get("init.svc.dbus_bt", dbus_bt_status, "running");
-    if (dbus_bt_status_len > 0) {
-        ret = (0 == strcmp("stopped", dbus_bt_status))? 0: 1;
-    }
-#else
+
     // Power is on, now check if the HCI interface is up
     hci_sock = create_hci_sock();
     if (hci_sock < 0) goto out;
@@ -306,12 +250,9 @@ int bt_is_enabled() {
     }
 
     ret = hci_test_bit(HCI_UP, &dev_info.flags);
-#endif /* USE_BM3_BLUETOOTH */
 
 out:
-#ifndef USE_BM3_BLUETOOTH
     if (hci_sock >= 0) close(hci_sock);
-#endif /* USE_BM3_BLUETOOTH */
     return ret;
 }
 
