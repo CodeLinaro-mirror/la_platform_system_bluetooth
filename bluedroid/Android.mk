@@ -13,6 +13,10 @@ LOCAL_C_INCLUDES := \
 	$(LOCAL_PATH)/include \
 	system/bluetooth/bluez-clean-headers
 
+ifeq ($(BOARD_HAS_QCOM_WLAN),true)
+LOCAL_CFLAGS += -DBOARD_HAS_QCOM_WLAN
+endif
+
 LOCAL_SHARED_LIBRARIES := \
 	libcutils
 

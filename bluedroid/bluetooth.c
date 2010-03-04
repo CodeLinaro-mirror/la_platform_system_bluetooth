@@ -1,5 +1,6 @@
 /*
  * Copyright (C) 2008 The Android Open Source Project
+ * Copyright (c) 2009-2010, Code Aurora Forum. All rights reserved.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -178,6 +179,15 @@ int bt_enable() {
         goto out;
     }
 
+#ifdef BOARD_HAS_QCOM_WLAN
+    /* Start the coex daemon to capture all the BT events */
+    LOGI("Starting coex daemon");
+    if (property_set("ctl.start", "btwlancoex") < 0) {
+        LOGE("Failed to start coex");
+        goto out;
+    }
+#endif /* BOARD_HAS_QCOM_WLAN */
+
     LOGI("Starting bluetoothd deamon");
     if (property_set("ctl.start", "bluetoothd") < 0) {
         LOGE("Failed to start bluetoothd");
@@ -204,6 +214,15 @@ int bt_disable() {
         goto out;
     }
     usleep(HCID_STOP_DELAY_USEC);
+
+#ifdef BOARD_HAS_QCOM_WLAN
+    /* Now stop coex since we would have captured all closing events of BT */
+    LOGI("Stopping coex daemon");
+    if (property_set("ctl.stop", "btwlancoex") < 0) {
+        LOGE("Error stopping coex");
+        goto out;
+    }
+#endif /* BOARD_HAS_QCOM_WLAN */
 
     hci_sock = create_hci_sock();
     if (hci_sock < 0) goto out;
