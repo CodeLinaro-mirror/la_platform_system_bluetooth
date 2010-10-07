@@ -181,13 +181,18 @@ int bt_enable() {
     LOGI("Starting bluetoothd deamon");
     if (property_set("ctl.start", "bluetoothd") < 0) {
         LOGE("Failed to start bluetoothd");
-        goto out;
+        goto detachout;
     }
     sleep(HCID_START_DELAY_SEC);
 
     ret = 0;
+    if (hci_sock >= 0) close(hci_sock);
+    return ret;
 
+detachout:
+    (void) property_set("ctl.stop", "hciattach");
 out:
+    (void) set_bluetooth_power(0);
     if (hci_sock >= 0) close(hci_sock);
     return ret;
 }
