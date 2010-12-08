@@ -43,4 +43,12 @@ struct sockaddr_rc {
 	bdaddr_t	rc_bdaddr;
 	uint8_t		rc_channel;
 };
+
+struct rfcomm_dev_req {
+	int16_t         dev_id;
+	uint32_t        flags;
+	bdaddr_t        src;
+	bdaddr_t        dst;
+	uint8_t         channel;
+};
 #endif
