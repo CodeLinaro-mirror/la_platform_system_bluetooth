@@ -38,6 +38,10 @@
 #define SOL_L2CAP 6
 #define SOL_SCO 17
 #define SOL_RFCOMM 18
+#define BT_AMP_POLICY 8
+#define BT_AMP_POLICY_REQUIRE_BR_EDR 0
+#define BT_AMP_POLICY_PREFER_AMP 1
+#define BT_AMP_POLICY_PREFER_BR_EDR 2
 #if __BYTE_ORDER == __LITTLE_ENDIAN
 #define htobs(d) (d)
 #define htobl(d) (d)
