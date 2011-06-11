@@ -41,6 +41,9 @@
 
 #define MIN(x,y) (((x)<(y))?(x):(y))
 
+/*Variables to identify the transport using msm type*/
+static char transport_type[PROPERTY_VALUE_MAX];
+static int is_transportSMD;
 
 static int rfkill_id = -1;
 static char *rfkill_state_path = NULL;
@@ -152,13 +155,29 @@ int bt_enable() {
     int ret = -1;
     int hci_sock = -1;
     int attempt;
+    ret = property_get("ro.qualcomm.bt.hci_transport", transport_type, NULL);
+    if(ret == 0)
+        LOGE("ro.qualcomm.bt.hci_transport not set\n");
+    else
+        LOGI("ro.qualcomm.bt.hci_transport %s \n", transport_type);
 
-    if (set_bluetooth_power(1) < 0) goto out;
+    if (!strcasecmp(transport_type, "smd"))
+        is_transportSMD = 1;
+    else
+        is_transportSMD = 0;
 
-    LOGI("Starting hciattach daemon");
-    if (property_set("ctl.start", "hciattach") < 0) {
-        LOGE("Failed to start hciattach");
-        goto out;
+    if(!is_transportSMD){
+      if (set_bluetooth_power(1) < 0) goto out;
+
+      LOGI("Starting hciattach daemon");
+      if (property_set("ctl.start", "hciattach") < 0) {
+          LOGE("Failed to start hciattach");
+          goto out;
+      }
+    }
+    else {
+      LOGI("Inserting the hci_smd dynamic module\n");
+      property_set("bt.hci_smd.driver.load", "1");
     }
 
     // Try for 10 seconds, this can only succeed once hciattach has sent the
@@ -190,9 +209,11 @@ int bt_enable() {
     return ret;
 
 detachout:
-    (void) property_set("ctl.stop", "hciattach");
+    if(!is_transportSMD)
+       (void) property_set("ctl.stop", "hciattach");
 out:
-    (void) set_bluetooth_power(0);
+    if(!is_transportSMD)
+       (void) set_bluetooth_power(0);
     if (hci_sock >= 0) close(hci_sock);
     return ret;
 }
@@ -213,15 +234,16 @@ int bt_disable() {
     hci_sock = create_hci_sock();
     if (hci_sock < 0) goto out;
     ioctl(hci_sock, HCIDEVDOWN, HCI_DEV_ID);
+    if(!is_transportSMD){
+      LOGI("Stopping hciattach deamon");
+      if (property_set("ctl.stop", "hciattach") < 0) {
+          LOGE("Error stopping hciattach");
+          goto out;
+      }
 
-    LOGI("Stopping hciattach deamon");
-    if (property_set("ctl.stop", "hciattach") < 0) {
-        LOGE("Error stopping hciattach");
-        goto out;
-    }
-
-    if (set_bluetooth_power(0) < 0) {
-        goto out;
+      if (set_bluetooth_power(0) < 0) {
+          goto out;
+      }
     }
     ret = 0;
 
@@ -239,9 +261,10 @@ int bt_is_enabled() {
 
 
     // Check power first
-    ret = check_bluetooth_power();
-    if (ret == -1 || ret == 0) goto out;
-
+     if(!is_transportSMD){
+       ret = check_bluetooth_power();
+       if (ret == -1 || ret == 0) goto out;
+     }
     ret = -1;
 
     // Power is on, now check if the HCI interface is up
