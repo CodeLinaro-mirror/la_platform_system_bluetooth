@@ -38,6 +38,15 @@
 #define SOL_L2CAP 6
 #define SOL_SCO 17
 #define SOL_RFCOMM 18
+#define BT_SECURITY 4
+struct bt_security {
+	uint8_t level;
+};
+#define BT_SECURITY_SDP 0
+#define BT_SECURITY_LOW 1
+#define BT_SECURITY_MEDIUM 2
+#define BT_SECURITY_HIGH 3
+
 #define BT_AMP_POLICY 9
 #define BT_AMP_POLICY_REQUIRE_BR_EDR 0
 #define BT_AMP_POLICY_PREFER_AMP 1
