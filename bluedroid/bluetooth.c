@@ -211,18 +211,14 @@ int bt_enable() {
     else
         is_transportSMD = 0;
 
-    if(!is_transportSMD){
+    if(!is_transportSMD)
+    {
       if (set_bluetooth_power(1) < 0) goto out;
-
-      LOGI("Starting hciattach daemon");
-      if (property_set("ctl.start", "hciattach") < 0) {
-          LOGE("Failed to start hciattach");
-          goto out;
-      }
     }
-    else {
-      LOGI("Inserting the hci_smd dynamic module\n");
-      property_set("bt.hci_smd.driver.load", "1");
+    LOGI("Starting hciattach daemon");
+    if (property_set("ctl.start", "hciattach") < 0) {
+        LOGE("Failed to start hciattach");
+        goto out;
     }
 
     // Try for 10 seconds, this can only succeed once hciattach has sent the
@@ -254,8 +250,7 @@ int bt_enable() {
     return ret;
 
 detachout:
-    if(!is_transportSMD)
-       (void) property_set("ctl.stop", "hciattach");
+    (void) property_set("ctl.stop", "hciattach");
 out:
     if(!is_transportSMD)
        (void) set_bluetooth_power(0);
@@ -279,16 +274,16 @@ int bt_disable() {
     hci_sock = create_hci_sock();
     if (hci_sock < 0) goto out;
     ioctl(hci_sock, HCIDEVDOWN, HCI_DEV_ID);
-    if(!is_transportSMD){
-      LOGI("Stopping hciattach deamon");
-      if (property_set("ctl.stop", "hciattach") < 0) {
-          LOGE("Error stopping hciattach");
-          goto out;
-      }
 
-      if (set_bluetooth_power(0) < 0) {
+    LOGI("Stopping hciattach deamon");
+    if (property_set("ctl.stop", "hciattach") < 0) {
+        LOGE("Error stopping hciattach");
+        goto out;
+    }
+    if(!is_transportSMD)
+    {
+      if (set_bluetooth_power(0) < 0)
           goto out;
-      }
     }
     ret = 0;
 
