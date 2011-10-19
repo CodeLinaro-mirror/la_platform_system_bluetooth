@@ -47,10 +47,10 @@ struct bt_security {
 #define BT_SECURITY_MEDIUM 2
 #define BT_SECURITY_HIGH 3
 
-#define BT_AMP_POLICY 9
+#define BT_AMP_POLICY 10
 #define BT_AMP_POLICY_REQUIRE_BR_EDR 0
-#define BT_AMP_POLICY_PREFER_AMP 1
-#define BT_AMP_POLICY_PREFER_BR_EDR 2
+#define BT_AMP_POLICY_PREFER_BR_EDR 1
+#define BT_AMP_POLICY_PREFER_AMP 2
 #if __BYTE_ORDER == __LITTLE_ENDIAN
 #define htobs(d) (d)
 #define htobl(d) (d)
