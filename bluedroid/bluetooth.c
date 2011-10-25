@@ -49,8 +49,10 @@
 
 #define HCID_START_DELAY_SEC  1
 #define HCID_STOP_DELAY_USEC 500000
+#define DELAY_USEC 2000000
 
 #define MIN(x,y) (((x)<(y))?(x):(y))
+#define HCISMD_MOD_PARAM "/sys/module/hci_smd/parameters/hcismd_set"
 
 /*Variables to identify the transport using msm type*/
 static char transport_type[PROPERTY_VALUE_MAX];
@@ -151,6 +153,30 @@ out:
     return ret;
 }
 
+static int set_hci_smd_transport(int on) {
+    int sz;
+    int fd = -1;
+    int ret = -1;
+    const char buffer = (on ? '1' : '0');
+
+    fd = open(HCISMD_MOD_PARAM, O_WRONLY);
+    if (fd < 0) {
+        LOGE("open(%s) for write failed: %s (%d)", HCISMD_MOD_PARAM,
+             strerror(errno), errno);
+        goto out;
+    }
+    sz = write(fd, &buffer, 1);
+    if (sz < 0) {
+        LOGE("write(%s) failed: %s (%d)", HCISMD_MOD_PARAM, strerror(errno),
+             errno);
+        goto out;
+    }
+    ret = 0;
+
+out:
+    if (fd >= 0) close(fd);
+    return ret;
+}
 static inline int create_hci_sock() {
     int sk = socket(AF_BLUETOOTH, SOCK_RAW, BTPROTO_HCI);
     if (sk < 0) {
@@ -200,6 +226,7 @@ int bt_enable() {
     int ret = -1;
     int hci_sock = -1;
     int attempt;
+    static int bt_on_once;
     ret = property_get("ro.qualcomm.bt.hci_transport", transport_type, NULL);
     if(ret == 0)
         LOGE("ro.qualcomm.bt.hci_transport not set\n");
@@ -221,6 +248,15 @@ int bt_enable() {
         goto out;
     }
 
+    if(is_transportSMD)
+    {
+    /* TODO : added sleep to accomodate the consistant on-time across
+       iterations, since hci dev registration happening only 1st iteration */
+       if(!bt_on_once)
+          bt_on_once = 1;
+       else
+          usleep(DELAY_USEC);
+    }
     // Try for 10 seconds, this can only succeed once hciattach has sent the
     // firmware and then turned on hci device via HCIUARTSETPROTO ioctl
     for (attempt = 1000; attempt > 0;  attempt--) {
@@ -280,6 +316,7 @@ int bt_disable() {
         LOGE("Error stopping hciattach");
         goto out;
     }
+    set_hci_smd_transport(0);
     if(!is_transportSMD)
     {
       if (set_bluetooth_power(0) < 0)
