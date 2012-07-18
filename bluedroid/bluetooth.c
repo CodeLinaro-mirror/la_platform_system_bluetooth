@@ -45,6 +45,7 @@
 
 /*Variables to identify the transport using msm type*/
 static char transport_type[PROPERTY_VALUE_MAX];
+static char bt_soc_type[PROPERTY_VALUE_MAX];
 static int is_transportSMD = -1;
 
 static int rfkill_id = -1;
@@ -190,6 +191,22 @@ static inline int create_hci_sock() {
     return sk;
 }
 
+static int is_bt_soc_ath() {
+    int ret = 0;
+
+    ret = property_get("qcom.bluetooth.soc", bt_soc_type, NULL);
+
+    if (ret != 0) {
+        ALOGI("qcom.bluetooth.soc set to %s\n", bt_soc_type);
+        if (!strncasecmp(bt_soc_type, "ath3k", sizeof("ath3k")))
+            return 1;
+    } else {
+        ALOGI("qcom.bluetooth.soc not set, so using default.\n");
+    }
+
+    return 0;
+}
+
 int bt_enable() {
     ALOGV(__FUNCTION__);
 
@@ -197,17 +214,24 @@ int bt_enable() {
     int hci_sock = -1;
     int attempt;
     static int bt_on_once;
+    static char hciattach_serv[20];
 
     if(-1 == is_transportSMD)
       get_hci_trasport();
+
+    if (is_bt_soc_ath()) {
+        strlcpy(hciattach_serv, "hciattach_ath3k", sizeof("hciattach_ath3k"));
+        is_transportSMD = 0;
+    } else
+        strlcpy(hciattach_serv, "hciattach", sizeof("hciattach"));
 
     if (!is_transportSMD)
         if (set_bluetooth_power(1) < 0)
             goto out;
 
-    ALOGI("Starting hciattach daemon");
-    if (property_set("ctl.start", "hciattach") < 0) {
-        ALOGE("Failed to start hciattach");
+    ALOGI("Starting hciattach daemon with service %s", hciattach_serv);
+    if (property_set("ctl.start", hciattach_serv) < 0) {
+        ALOGE("Failed to start hciattach service %s", hciattach_serv);
         if (!is_transportSMD)
             set_bluetooth_power(0);
         goto out;
