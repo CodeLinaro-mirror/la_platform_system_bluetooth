@@ -47,6 +47,7 @@
 static char transport_type[PROPERTY_VALUE_MAX];
 static char bt_soc_type[PROPERTY_VALUE_MAX];
 static int is_transportSMD = -1;
+static char hciattach_serv[20];
 
 static int rfkill_id = -1;
 static char *rfkill_state_path = NULL;
@@ -214,16 +215,15 @@ int bt_enable() {
     int hci_sock = -1;
     int attempt;
     static int bt_on_once;
-    static char hciattach_serv[20];
 
     if(-1 == is_transportSMD)
       get_hci_trasport();
 
     if (is_bt_soc_ath()) {
-        strlcpy(hciattach_serv, "hciattach_ath3k", sizeof("hciattach_ath3k"));
+        strlcpy(hciattach_serv, "hciattach_ath3k", sizeof(hciattach_serv));
         is_transportSMD = 0;
     } else
-        strlcpy(hciattach_serv, "hciattach", sizeof("hciattach"));
+        strlcpy(hciattach_serv, "hciattach", sizeof(hciattach_serv));
 
     if (!is_transportSMD)
         if (set_bluetooth_power(1) < 0)
@@ -260,7 +260,7 @@ int bt_enable() {
         ALOGE("%s: Timeout waiting for HCI device to come up, error- %d, ",
             __FUNCTION__, ret);
         if (!is_transportSMD) {
-            if (property_set("ctl.stop", "hciattach") < 0) {
+            if (property_set("ctl.stop", hciattach_serv) < 0) {
                 ALOGE("Error stopping hciattach");
             }
             set_bluetooth_power(0);
@@ -303,8 +303,8 @@ int bt_disable() {
     if (hci_sock < 0) goto out;
     ioctl(hci_sock, HCIDEVDOWN, HCI_DEV_ID);
     if (!is_transportSMD) {
-        ALOGI("Stopping hciattach deamon");
-        if (property_set("ctl.stop", "hciattach") < 0) {
+        ALOGI("Stopping hciattach deamon %s", hciattach_serv);
+        if (property_set("ctl.stop", hciattach_serv) < 0) {
             ALOGE("Error stopping hciattach");
             goto out;
         }
