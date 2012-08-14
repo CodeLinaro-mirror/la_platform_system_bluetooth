@@ -292,6 +292,12 @@ int bt_disable() {
     if (-1 == is_transportSMD)
        get_hci_trasport();
 
+    if (is_bt_soc_ath()) {
+        strlcpy(hciattach_serv, "hciattach_ath3k", sizeof(hciattach_serv));
+        is_transportSMD = 0;
+    } else
+        strlcpy(hciattach_serv, "hciattach", sizeof(hciattach_serv));
+
     ALOGI("Stopping bluetoothd deamon");
     if (property_set("ctl.stop", "bluetoothd") < 0) {
         ALOGE("Error stopping bluetoothd");
