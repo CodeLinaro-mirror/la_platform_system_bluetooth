@@ -43,6 +43,21 @@
 #define MIN(x,y) (((x)<(y))?(x):(y))
 #define HCISMD_MOD_PARAM "/sys/module/hci_smd/parameters/hcismd_set"
 
+#include <string.h>
+#include <errno.h>
+#include <dlfcn.h>
+#include "cutils/properties.h"
+#include "private/android_filesystem_config.h"
+#ifdef HAVE_LIBC_SYSTEM_PROPERTIES
+#define _REALLY_INCLUDE_SYS__SYSTEM_PROPERTIES_H_
+#include <sys/_system_properties.h>
+#endif
+
+static const char WIFI_PROP_NAME[]    = "wlan.driver.status";
+static const char SERVICE_PROP_NAME[]    = "bluetooth.hsic_ctrl";
+
+#define WIFI_BT_STATUS_LOCK    "/data/shared/wifi_bt_lock"
+
 /*Variables to identify the transport using msm type*/
 static char transport_type[PROPERTY_VALUE_MAX];
 static char bt_soc_type[PROPERTY_VALUE_MAX];
@@ -51,6 +66,55 @@ static char hciattach_serv[20];
 
 static int rfkill_id = -1;
 static char *rfkill_state_path = NULL;
+
+int bt_semaphore_create(void)
+{
+    int fd;
+
+    fd = open(WIFI_BT_STATUS_LOCK, O_RDWR);
+    return fd;
+}
+
+int bt_semaphore_get(int fd)
+{
+    int ret;
+
+    if (fd < 0)
+        return -1;
+
+    ret = flock(fd, LOCK_EX);
+    if (ret != 0) {
+        ALOGE("can't hold lock: %s\n", strerror(errno));
+        return -1;
+    }
+
+    return ret;
+}
+
+int bt_semaphore_release(int fd)
+{
+    int ret;
+
+    if (fd < 0)
+        return -1;
+
+    ret = flock(fd, LOCK_UN);
+    if (ret != 0) {
+        ALOGE("can't release lock: %s\n", strerror(errno));
+        return -1;
+    }
+
+    return ret;
+}
+
+int bt_semaphore_destroy(int fd)
+{
+    if (fd < 0)
+        return -1;
+
+    return close (fd);
+}
+
 
 static void get_hci_trasport() {
 
@@ -228,6 +292,28 @@ int bt_enable() {
     if (!is_transportSMD)
         if (set_bluetooth_power(1) < 0)
             goto out;
+    char wifi_status[PROPERTY_VALUE_MAX];
+    int lock_fd;
+
+    lock_fd = bt_semaphore_create();
+    bt_semaphore_get(lock_fd);
+
+    /* query wifi status */
+    property_get(WIFI_PROP_NAME, wifi_status, NULL);
+
+    ALOGE("%s: WLAN driver status %s", __FUNCTION__, wifi_status);
+
+    /* If wlan driver is not loaded, and bt is changed from off => on */
+    if (strcmp(wifi_status, "unloaded") == 0 || strcmp(wifi_status, "") == 0) {
+        if(property_set(SERVICE_PROP_NAME, "load_wlan") < 0) {
+            ALOGE("%s Property setting failed", SERVICE_PROP_NAME);
+            bt_semaphore_release(lock_fd);
+            bt_semaphore_destroy(lock_fd);
+            return -1;
+        }
+    }
+    bt_semaphore_release(lock_fd);
+    bt_semaphore_destroy(lock_fd);
 
     ALOGI("Starting hciattach daemon with service %s", hciattach_serv);
     if (property_set("ctl.start", hciattach_serv) < 0) {
@@ -322,6 +408,29 @@ int bt_disable() {
     } else {
         set_hci_smd_transport(0);
     }
+
+    char wifi_status[PROPERTY_VALUE_MAX];
+    int lock_fd;
+
+    lock_fd = bt_semaphore_create();
+    bt_semaphore_get(lock_fd);
+
+    /* query wifi status */
+    property_get(WIFI_PROP_NAME, wifi_status, NULL);
+
+    ALOGE("%s: WLAN driver status %s", __FUNCTION__, wifi_status);
+
+    /* If wlan driver is not loaded, and bt is changed from off => on */
+    if (strcmp(wifi_status, "unloaded") == 0 || strcmp(wifi_status, "") == 0) {
+        if(property_set(SERVICE_PROP_NAME, "unbind_hsic") < 0) {
+            ALOGE("%s Property setting failed", SERVICE_PROP_NAME);
+            bt_semaphore_release(lock_fd);
+            bt_semaphore_destroy(lock_fd);
+            return -1;
+        }
+    }
+    bt_semaphore_release(lock_fd);
+    bt_semaphore_destroy(lock_fd);
 
     ret = 0;
 
